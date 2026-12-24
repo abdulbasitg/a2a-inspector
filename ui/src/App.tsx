@@ -54,7 +54,7 @@ import { type Layout, type Side, useLayout } from './layout';
 import {
   type ConnectionSettings,
   defaultSettings,
-  hasLostSecrets,
+  credentialsProblem,
   settingsAfterConnect,
   settingsAfterSessionLoss,
   settingsFromHeaders,
@@ -249,7 +249,7 @@ export function App() {
     () =>
       onSessionRenewed(() => {
         // Connections, and secrets stored with them, belong to the old session.
-        const lost = agentsRef.current.some((a) => a.connection || a.settings.secret.ref || a.settings.headers.some((h) => h.ref));
+        const lost = agentsRef.current.some((a) => a.connection || a.settings.secret.ref || a.settings.oauth.token || a.settings.headers.some((h) => h.ref));
         dispatch({ type: 'sessionReset' });
         if (lost) setRenewed(true);
       }),
@@ -460,8 +460,9 @@ export function App() {
     if (!iface) {
       throw new Error('Pick an interface first.');
     }
-    if (hasLostSecrets(agent.settings)) {
-      throw new Error("Enter the credentials again in the connection settings: the inspector doesn't keep them after its session ends or the page is reloaded.");
+    const problem = credentialsProblem(agent.settings);
+    if (problem) {
+      throw new Error(problem);
     }
     if (agent.connection && agent.connectionKey === connectionKey(iface, agent.settings)) {
       return agent.connection;

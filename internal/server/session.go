@@ -99,9 +99,12 @@ type session struct {
 	client  *http.Client
 	dialer  *agents.Dialer
 	secrets *secretStore
-	conns   *connections
-	hooks   *hooks
-	host    *hostConversations
+	oauth   *oauthGrants
+	// oauthClient gets tokens from authorization servers.
+	oauthClient *http.Client
+	conns       *connections
+	hooks       *hooks
+	host        *hostConversations
 	// limiter bounds the session's API requests; nil means no limit.
 	limiter *rate.Limiter
 	// quota is the share of the client that started the session; nil
@@ -140,13 +143,15 @@ func (s *Server) newSession(id string, q *clientQuota) *session {
 			Egress:          s.opts.Egress,
 			RootCAs:         s.opts.RootCAs,
 		},
-		secrets: newSecretStore(!s.opts.Hosted),
-		conns:   newConnections(s.opts.Limits.Connections),
-		hooks:   newHooks(),
-		host:    &hostConversations{byID: map[string]*hostConversation{}},
-		limiter: newLimiter(s.opts.Limits.RequestRate, 4),
-		quota:   q,
-		created: time.Now(),
+		secrets:     newSecretStore(!s.opts.Hosted),
+		oauth:       newOAuthGrants(),
+		oauthClient: newOAuthClient(transport),
+		conns:       newConnections(s.opts.Limits.Connections),
+		hooks:       newHooks(),
+		host:        &hostConversations{byID: map[string]*hostConversation{}},
+		limiter:     newLimiter(s.opts.Limits.RequestRate, 4),
+		quota:       q,
+		created:     time.Now(),
 	}
 	sess.ctx, sess.cancel = context.WithCancel(s.ctx)
 	return sess

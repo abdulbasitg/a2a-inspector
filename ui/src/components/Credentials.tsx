@@ -1,5 +1,8 @@
 import { useId } from 'react';
+import { changeOAuth, type OAuthOption } from '../oauth';
 import { type AuthType, type ConnectionSettings as Settings, emptySecret, type HeaderSetting } from '../settings';
+import { OAuthFields } from './OAuthFields';
+import { SecretFields } from './SecretFields';
 
 interface Props {
   settings: Settings;
@@ -8,15 +11,16 @@ interface Props {
   envSecrets: boolean;
   /** Says where the headers go. */
   headersHelp: string;
+  /** The ways to get an OAuth token the agent's card declares. */
+  oauthOptions?: OAuthOption[];
 }
 
-const authLabels: Record<AuthType, string> = { none: 'None', bearer: 'Bearer token', basic: 'Basic', apiKey: 'API key' };
+const authLabels: Record<AuthType, string> = { none: 'None', bearer: 'Bearer token', basic: 'Basic', apiKey: 'API key', oauth2: 'OAuth 2.0' };
 
 /** Auth and headers. Secrets never come back from the backend. */
-export function Credentials({ settings, onChange, envSecrets, headersHelp }: Props) {
+export function Credentials({ settings, onChange, envSecrets, headersHelp, oauthOptions = [] }: Props) {
   const id = useId();
   const set = (change: Partial<Settings>) => onChange({ ...settings, ...change });
-  const secret = settings.secret;
   const setHeader = (i: number, change: Partial<HeaderSetting>) =>
     set({ headers: settings.headers.map((h, j) => (j === i ? { ...h, ...change } : h)) });
 
@@ -27,7 +31,7 @@ export function Credentials({ settings, onChange, envSecrets, headersHelp }: Pro
         <select
           id={`${id}-auth`}
           value={settings.authType}
-          onChange={(e) => set({ authType: e.target.value as AuthType, secret: emptySecret })}
+          onChange={(e) => set({ authType: e.target.value as AuthType, secret: emptySecret, oauth: changeOAuth(settings.oauth, {}) })}
         >
           {(Object.keys(authLabels) as AuthType[]).map((t) => (
             <option key={t} value={t}>
@@ -54,32 +58,17 @@ export function Credentials({ settings, onChange, envSecrets, headersHelp }: Pro
             />
           </>
         )}
-        {settings.authType !== 'none' && (
-          <>
-            <label htmlFor={`${id}-source`}>{settings.authType === 'basic' ? 'Password from' : 'Secret from'}</label>
-            <select
-              id={`${id}-source`}
-              value={secret.source}
-              onChange={(e) => set({ secret: { source: e.target.value as 'value' | 'env', value: '' } })}
-            >
-              <option value="value">Value, kept in the inspector's memory</option>
-              {(envSecrets || secret.source === 'env') && <option value="env">Environment variable of the inspector</option>}
-            </select>
-            <label htmlFor={`${id}-secret`}>{secret.source === 'env' ? 'Variable' : 'Value'}</label>
-            <input
-              id={`${id}-secret`}
-              type={secret.source === 'env' ? 'text' : 'password'}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={
-                secret.lost ? 'Enter it again' : secret.masked && secret.source === 'value' ? `Stored: ${secret.masked}` : secret.source === 'env' ? 'AGENT_TOKEN' : ''
-              }
-              value={secret.value}
-              onChange={(e) => set({ secret: { ...secret, value: e.target.value } })}
-            />
-          </>
+        {settings.authType !== 'none' && settings.authType !== 'oauth2' && (
+          <SecretFields
+            secret={settings.secret}
+            onChange={(secret) => set({ secret })}
+            envSecrets={envSecrets}
+            sourceLabel={settings.authType === 'basic' ? 'Password from' : 'Secret from'}
+            valueLabel="Value"
+          />
         )}
       </div>
+      {settings.authType === 'oauth2' && <OAuthFields settings={settings} onChange={onChange} envSecrets={envSecrets} options={oauthOptions} />}
 
       <h4 id={`${id}-headers`}>Headers</h4>
       <p className="help">{headersHelp}</p>

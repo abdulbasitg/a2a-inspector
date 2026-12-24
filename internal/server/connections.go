@@ -61,10 +61,14 @@ type authInput struct {
 		Header string      `json:"header"`
 		Key    secretInput `json:"key"`
 	} `json:"apiKey,omitempty"`
+	OAuth2 *struct {
+		// Token refers to a token from POST /api/oauth/tokens.
+		Token string `json:"token"`
+	} `json:"oauth2,omitempty"`
 }
 
 type authView struct {
-	// Type is "bearer", "basic" or "apiKey".
+	// Type is "bearer", "basic", "apiKey" or "oauth2".
 	Type     string     `json:"type"`
 	Username string     `json:"username,omitempty"`
 	Header   string     `json:"header,omitempty"`
@@ -256,13 +260,14 @@ func (cs *connections) add(c *connection) error {
 	return nil
 }
 
-// paramSource is one resolved header: a fixed value, or a secret formatted
-// into the value.
+// paramSource is one resolved header: a fixed value, a secret formatted
+// into the value, or an OAuth token.
 type paramSource struct {
 	name   string
 	value  string
 	ref    string
 	format func(secret string) string
+	grant  *oauthGrant
 }
 
 // resolveParams turns the auth preset, headers, extensions and service
@@ -316,6 +321,14 @@ func resolveParams(sess *session, auth *authInput, headers []headerInput, extens
 		var secrets []string
 		for _, src := range sources {
 			value := src.value
+			if src.grant != nil {
+				tok, err := src.grant.token()
+				if err != nil {
+					return nil, nil, err
+				}
+				value = tok.Type() + " " + tok.AccessToken
+				secrets = append(secrets, tok.AccessToken, value)
+			}
 			if src.ref != "" {
 				v, err := sess.secrets.resolve(src.ref)
 				if err != nil {
@@ -337,7 +350,7 @@ func resolveParams(sess *session, auth *authInput, headers []headerInput, extens
 
 func resolveAuth(sess *session, auth *authInput) (paramSource, *authView, error) {
 	set := 0
-	for _, ok := range []bool{auth.Bearer != nil, auth.Basic != nil, auth.APIKey != nil} {
+	for _, ok := range []bool{auth.Bearer != nil, auth.Basic != nil, auth.APIKey != nil, auth.OAuth2 != nil} {
 		if ok {
 			set++
 		}
@@ -346,7 +359,17 @@ func resolveAuth(sess *session, auth *authInput) (paramSource, *authView, error)
 	case set == 0:
 		return paramSource{}, nil, nil
 	case set > 1:
-		return paramSource{}, nil, errors.New(`"auth" takes one of "bearer", "basic" and "apiKey"`)
+		return paramSource{}, nil, errors.New(`"auth" takes one of "bearer", "basic", "apiKey" and "oauth2"`)
+	case auth.OAuth2 != nil:
+		g, err := sess.oauth.get(auth.OAuth2.Token)
+		if err != nil {
+			return paramSource{}, nil, err
+		}
+		v := g.view()
+		if v.Status != oauthReady {
+			return paramSource{}, nil, errors.New("the OAuth sign-in isn't complete; get a token first")
+		}
+		return paramSource{name: "Authorization", grant: g}, &authView{Type: "oauth2", Secret: secretView{Ref: v.Ref, Masked: v.Masked}}, nil
 	case auth.Bearer != nil:
 		sv, err := sess.secrets.store(*auth.Bearer)
 		if err != nil {

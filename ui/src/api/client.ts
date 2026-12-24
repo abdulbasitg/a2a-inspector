@@ -15,6 +15,9 @@ import type {
   HostEvent,
   HostRequest,
   ListTasksQuery,
+  OAuthMetadata,
+  OAuthTokenRequest,
+  OAuthTokenView,
   PushConfigRequest,
   ResendRequest,
   SendRequest,
@@ -174,6 +177,11 @@ export const api = {
   sharedCatalog: () => request<CatalogResult>('/api/catalog'),
   /** Sets the webhook base URL for this run; an empty one resets it to the default. */
   updateConfig: (change: { webhookBaseUrl: string }) => request<Config>('/api/config', { method: 'PATCH', body: JSON.stringify(change) }),
+  /** Gets an OAuth token, or starts the sign-in that gets one. */
+  getOAuthToken: (req: OAuthTokenRequest) => request<OAuthTokenView>('/api/oauth/tokens', post(req)),
+  oauthToken: (ref: string) => request<OAuthTokenView>(`/api/oauth/tokens/${encodeURIComponent(ref)}`),
+  /** Finds the endpoints of an authorization server from its issuer or metadata URL. */
+  discoverOAuth: (url: string) => request<OAuthMetadata>('/api/oauth/discover', post({ url })),
   connect: (req: ConnectionRequest) => request<Connection>('/api/connections', post(req)),
   disconnect: (id: string) => request<void>(conn(id), { method: 'DELETE' }),
   send: (id: string, req: SendRequest, signal?: AbortSignal) => request<AgentResult>(`${conn(id)}/messages:send`, { ...post(req), signal }),

@@ -1,5 +1,6 @@
 import { type AgentEntry, selectedInterfaceOf } from './agents';
 import type { AgentResult, Delegation, HostEvent } from './api/types';
+import { needsToken } from './oauth';
 import { hasLostSecrets } from './settings';
 
 /** One line of the chat with the host agent. */
@@ -101,6 +102,7 @@ export function unreachable(agent: AgentEntry): string | undefined {
   const iface = selectedInterfaceOf(agent);
   if (!iface) return agent.status === 'failed' ? "Its card couldn't be fetched. Add an interface by hand." : 'It has no interface the inspector supports.';
   if (!iface.supported) return "The inspector doesn't support the interface picked for it.";
+  if (needsToken(agent.settings)) return 'Get an OAuth token in its connection settings.';
   if (hasLostSecrets(agent.settings)) return 'Enter its credentials again in its connection settings.';
   return undefined;
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { type AgentEntry, countFindings, describeCounts, editable, type ExtendedCardState, interfaceLabel, interfacesOf } from '../agents';
 import type { AgentInterface, CallError, CardResolveResponse } from '../api/types';
 import { safeHref, summarizeCard } from '../card';
+import { oauthOptions } from '../oauth';
 import type { ConnectionSettings as Settings } from '../settings';
 import { TrafficLink } from './AgentEvent';
 import { ConnectionSettings } from './ConnectionSettings';
@@ -80,6 +81,7 @@ function EchoInfo({ agent, source, onOpenSource, onStop }: { agent: AgentEntry; 
 
 /** The interface picker and connection settings, for every agent. */
 function Connect({ agent, bindings, stale, envSecrets, onSelectInterface, onAddInterface, onRemoveInterface, onSettings }: Props & { agent: AgentEntry }) {
+  const payload = agent.result?.payload;
   return (
     <>
       <InterfacePicker
@@ -92,7 +94,14 @@ function Connect({ agent, bindings, stale, envSecrets, onSelectInterface, onAddI
         onRemove={onRemoveInterface}
         emptyText={agent.result?.payload ? undefined : "Add the agent's interface by hand to send it messages."}
       />
-      <ConnectionSettings settings={agent.settings} onChange={onSettings} connection={agent.connection} stale={stale} envSecrets={envSecrets} />
+      <ConnectionSettings
+        settings={agent.settings}
+        onChange={onSettings}
+        connection={agent.connection}
+        stale={stale}
+        envSecrets={envSecrets}
+        oauthOptions={payload ? oauthOptions(payload.raw, payload.protocolVersion) : []}
+      />
     </>
   );
 }

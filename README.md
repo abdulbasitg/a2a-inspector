@@ -14,13 +14,15 @@
 
 The **A2A Inspector** (`a2a-inspector`) is a web-based tool for developers of [A2A (Agent2Agent) agents](https://a2a-protocol.org/latest/), maintained by the **A2A Project Team**. It's a single Go binary with the web UI embedded, and it talks to agents through [a2a-go](https://github.com/a2aproject/a2a-go).
 
+> This is a fork of [a2aproject/a2a-inspector](https://github.com/a2aproject/a2a-inspector) that adds [OAuth 2.0 support](#oauth-20). The releases, `go install` command and Docker image below are upstream's and don't have it: clone this repository and run `go run .` instead.
+
 ## Features
 
 - **Agent cards:** fetches a card, detects whether it's v1.0 or v0.3, lists its interfaces and checks it against the specification.
 - **All bindings:** talks to agents over JSON-RPC, HTTP+JSON and gRPC, in v1.0 and v0.3, also through an interface entered by hand.
 - **Chat:** sends or streams messages with text, files, data and metadata, or a raw message. Conversations and tasks waiting for input continue across messages. An artifact streamed in chunks shows as one artifact, with each chunk under it, and images sent inline show in the chat.
 - **Tasks and push notifications:** gets, lists, cancels and subscribes to tasks, manages push notification configs and receives notifications at its own webhook.
-- **Auth:** bearer, basic and API key presets and custom headers. Secrets stay in the inspector's backend.
+- **Auth:** bearer, basic, API key and OAuth 2.0 presets and custom headers. Secrets and tokens stay in the inspector's backend.
 - **Traffic:** every HTTP exchange and gRPC call as it went over the wire, with each response validated. Any request to an agent can be edited and sent again.
 - **Saved agents and AI Catalogs:** agents are saved in the browser as an [AI Catalog](https://ai-catalog.io/), export and import as a catalog file, and can be added from any catalog URL.
 - **Card editor:** writes and edits cards with suggestions and documentation from the card schema and the inspector's checks as you type, and serves a card as a local echo agent to talk to.
@@ -91,6 +93,18 @@ a2a-inspector -a https://agent.internal.example.com
 `--ca-file` is repeatable and takes precedence over the variable. A self-signed agent's own certificate works as its CA. In Docker, mount the file and point the variable at it: `-v $PWD/internal-ca.pem:/ca.pem:ro -e A2A_INSPECTOR_CA_FILE=/ca.pem`.
 
 Push notifications go to the inspector's webhook receiver at `/hooks/<id>`, which takes requests from anywhere without the session cookie; each webhook has a random ID and token. Agents reach it at the inspector's own address by default. For an agent that can't reach that address, such as one on another machine, give a URL that does, such as a tunnel to the inspector's port, with `--webhook-url` or in the UI.
+
+## OAuth 2.0
+
+For an agent that takes OAuth 2.0 access tokens, set **Auth** to **OAuth 2.0** in its connection settings:
+
+1. Pick a flow under **From the card**, which fills in what the card's `oauth2` or `openIdConnect` security schemes declare, or enter the endpoints by hand. **Discover** finds them from an issuer or metadata URL (RFC 8414 or OpenID Connect Discovery).
+2. Enter the client ID, and the client secret if the client has one. The secret can come from an environment variable of the inspector.
+3. **Get token** gets one with the client credentials grant. **Sign in** uses the authorization code grant with PKCE: sign in at the authorization server in the window that opens. Register the redirect URL the inspector shows, `http://127.0.0.1:8080/oauth/callback` by default, for the client first. It follows the address you open the inspector at, so `localhost` and `127.0.0.1` differ.
+
+The token goes to the agent as `Authorization: Bearer …` over every binding, and with requests for its card. The inspector renews it before it expires, with the client credentials or a refresh token; many servers issue one only with a scope such as `offline_access`. **Audience** and **Resource** ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)) go with the token request, for servers that need to know the API the token is for.
+
+Tokens and client secrets stay in the backend's memory, never reach the browser and aren't saved: after a reload, get a token again. Token requests aren't in the traffic log, since they hold those secrets. On a shared instance, only the session that started a sign-in can complete it, and requests to authorization servers follow the egress policy and limits. The implicit, password and device code grants aren't supported.
 
 ## Saved agents and AI Catalogs
 

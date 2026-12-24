@@ -256,6 +256,11 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET /api/connections/{id}/tasks/{task}/pushNotificationConfigs/{config}", s.withConnection(s.handleGetPushConfig))
 	s.mux.HandleFunc("DELETE /api/connections/{id}/tasks/{task}/pushNotificationConfigs/{config}", s.withConnection(s.handleDeletePushConfig))
 	s.mux.HandleFunc("GET /api/connections/{id}/extendedAgentCard", s.withConnection(s.handleExtendedCard))
+	s.mux.HandleFunc("POST /api/oauth/tokens", s.handleOAuthToken)
+	s.mux.HandleFunc("GET /api/oauth/tokens/{ref}", s.handleGetOAuthToken)
+	s.mux.HandleFunc("POST /api/oauth/callback", s.handleOAuthCallback)
+	s.mux.HandleFunc("POST /api/oauth/discover", s.handleOAuthDiscover)
+	s.mux.HandleFunc("GET "+oauthCallbackPath, s.handleOAuthCallbackPage)
 	s.mux.HandleFunc("GET /api/traffic", s.handleTraffic)
 	s.mux.HandleFunc("POST /api/traffic/{id}", s.handleTrafficAction)
 	if opts.HostModel != nil {

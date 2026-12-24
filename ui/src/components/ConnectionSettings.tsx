@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { interfaceLabel } from '../agents';
 import type { Connection } from '../api/types';
+import type { OAuthOption } from '../oauth';
 import type { ConnectionSettings as Settings } from '../settings';
 import { Credentials } from './Credentials';
 
@@ -13,10 +14,12 @@ interface Props {
   stale: boolean;
   /** Whether secrets can come from the inspector's environment variables; a shared inspector says no. */
   envSecrets: boolean;
+  /** The ways to get an OAuth token the agent's card declares. */
+  oauthOptions: OAuthOption[];
 }
 
 /** Auth, headers, extensions and tenant for the calls to the agent. Secrets never come back from the backend. */
-export function ConnectionSettings({ settings, onChange, connection, stale, envSecrets }: Props) {
+export function ConnectionSettings({ settings, onChange, connection, stale, envSecrets, oauthOptions }: Props) {
   const id = useId();
   const set = (change: Partial<Settings>) => onChange({ ...settings, ...change });
 
@@ -30,7 +33,13 @@ export function ConnectionSettings({ settings, onChange, connection, stale, envS
             : `Connected as ${connection.id} via ${interfaceLabel(connection.interface)}.`
           : 'Connects when you send the first message.'}
       </p>
-      <Credentials settings={settings} onChange={onChange} envSecrets={envSecrets} headersHelp="Sent as HTTP headers, or gRPC metadata, with every call." />
+      <Credentials
+        settings={settings}
+        onChange={onChange}
+        envSecrets={envSecrets}
+        headersHelp="Sent as HTTP headers, or gRPC metadata, with every call."
+        oauthOptions={oauthOptions}
+      />
 
       <div className="fields">
         <label htmlFor={`${id}-ext`}>Extensions</label>

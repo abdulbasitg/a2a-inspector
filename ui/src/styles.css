@@ -1691,3 +1691,26 @@ pre.command {
 .host-agents p {
   margin: 2px 0 0;
 }
+
+/* OAuth */
+
+.oauth-options,
+.oauth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+/* Labels go above the fields: URLs need the width. */
+.oauth .fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.oauth .fields > :not(label) {
+  margin-bottom: 6px;
+}
+.oauth .row > input {
+  flex: 1;
+  min-width: 0;
+}

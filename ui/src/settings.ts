@@ -1,4 +1,5 @@
 import type { AgentInterface, AuthInput, Connection, ConnectionRequest, HeaderInput, HeaderView, Preferences, SecretInput } from './api/types';
+import { defaultOAuth, needsToken, type OAuthSettings } from './oauth';
 
 /**
  * A secret as the user entered it. Once the backend stores it, only its reference and masked form
@@ -14,7 +15,7 @@ export interface SecretSetting {
   lost?: boolean;
 }
 
-export type AuthType = 'none' | 'bearer' | 'basic' | 'apiKey';
+export type AuthType = 'none' | 'bearer' | 'basic' | 'apiKey' | 'oauth2';
 
 export interface HeaderSetting {
   name: string;
@@ -30,6 +31,8 @@ export interface ConnectionSettings {
   authType: AuthType;
   username: string;
   apiKeyHeader: string;
+  oauth: OAuthSettings;
+  /** The token, password or key, or the OAuth client's secret. */
   secret: SecretSetting;
   headers: HeaderSetting[];
   /** Extension URIs, one per line, sent in A2A-Extensions. */
@@ -43,6 +46,7 @@ export const defaultSettings: ConnectionSettings = {
   authType: 'none',
   username: '',
   apiKeyHeader: 'X-API-Key',
+  oauth: defaultOAuth,
   secret: emptySecret,
   headers: [],
   extensions: '',
@@ -70,6 +74,7 @@ function secretInput(s: { value: string; ref?: string }, env = false): SecretInp
 const missing = (s: { value: string; lost?: boolean }) => !!s.lost && !s.value;
 
 function authInput(s: ConnectionSettings): AuthInput | undefined {
+  if (s.authType === 'oauth2') return s.oauth.token && { oauth2: { token: s.oauth.token.ref } };
   if (s.authType !== 'none' && missing(s.secret)) return undefined;
   const secret = secretInput(s.secret, s.secret.source === 'env');
   switch (s.authType) {
@@ -109,17 +114,27 @@ export function settingsRequest(s: ConnectionSettings): Omit<ConnectionRequest, 
 export function settingsAfterSessionLoss(s: ConnectionSettings): ConnectionSettings {
   const secret = s.secret.ref && s.secret.source === 'value' ? { source: s.secret.source, value: s.secret.value, lost: true } : { ...s.secret, ref: undefined };
   const headers = s.headers.map((h) => (h.ref ? { name: h.name, value: h.value, secret: h.secret, lost: true } : h));
-  return { ...s, secret, headers };
+  return { ...s, secret, headers, oauth: { ...s.oauth, pending: undefined, token: undefined } };
 }
 
 /** Whether the settings have secrets the backend lost that the user hasn't entered again. */
 export function hasLostSecrets(s: ConnectionSettings): boolean {
-  return (s.authType !== 'none' && missing(s.secret)) || s.headers.some((h) => h.name.trim() && h.secret && missing(h));
+  return (s.authType !== 'none' && s.authType !== 'oauth2' && missing(s.secret)) || s.headers.some((h) => h.name.trim() && h.secret && missing(h));
+}
+
+/** What the user has to do about the credentials before connecting, if anything. */
+export function credentialsProblem(s: ConnectionSettings): string | undefined {
+  if (needsToken(s)) return 'Get an OAuth token in the connection settings first.';
+  if (hasLostSecrets(s)) {
+    return "Enter the credentials again in the connection settings: the inspector doesn't keep them after its session ends or the page is reloaded.";
+  }
+  return undefined;
 }
 
 /** Keeps the references the backend gave the secrets and forgets their values. */
 export function settingsAfterConnect(s: ConnectionSettings, conn: Connection): ConnectionSettings {
-  const secret = conn.auth
+  // An OAuth connection's secret is its token; the client secret stays as it is.
+  const secret = conn.auth && s.authType !== 'oauth2'
     ? { ...s.secret, value: s.secret.source === 'env' ? s.secret.value : '', ref: conn.auth.secret.ref, masked: conn.auth.secret.masked, lost: undefined }
     : s.secret;
   let i = 0;

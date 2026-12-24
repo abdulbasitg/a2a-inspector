@@ -1,6 +1,7 @@
 import { type AgentEntry, cardName, createAgent, identifierName, type InterfaceRef, sameInterface, selectedInterfaceOf } from './agents';
 import type { AgentInterface, CatalogAgent } from './api/types';
 import { asObject, asObjects, asString as str } from './card';
+import { defaultOAuth, oauthTextFields, type OAuthSettings } from './oauth';
 import { type AuthType, type ConnectionSettings, defaultSettings, emptySecret } from './settings';
 
 /** The extension of a catalog and its entries that holds the inspector's settings. */
@@ -8,9 +9,15 @@ export const extensionKey = 'com.github.a2aproject.inspector';
 const agentCardType = 'application/a2a-agent-card+json';
 const storageKey = 'a2a-inspector.agents';
 
+/** How to get an OAuth token, without the token. */
+type SavedOAuth = Partial<Omit<OAuthSettings, 'pending' | 'token'>> & {
+  /** Set when the client has a secret, which isn't saved. */
+  secret?: boolean;
+};
+
 /** Connection settings as saved: no secret values, only an environment variable's name. */
 interface SavedSettings {
-  auth?: { type: Exclude<AuthType, 'none'>; username?: string; header?: string; envVar?: string };
+  auth?: { type: Exclude<AuthType, 'none'>; username?: string; header?: string; envVar?: string; oauth?: SavedOAuth };
   headers?: { name: string; value?: string; secret?: boolean }[];
   extensions?: string[];
   tenant?: string;
@@ -53,6 +60,25 @@ function interfaceRef(iface: InterfaceRef): InterfaceRef {
   return { url: iface.url, protocolBinding: iface.protocolBinding, protocolVersion: iface.protocolVersion, ...(iface.tenant ? { tenant: iface.tenant } : {}) };
 }
 
+function saveOAuth({ oauth, secret }: ConnectionSettings): SavedOAuth {
+  return {
+    grant: oauth.grant,
+    ...Object.fromEntries(oauthTextFields.map((k) => [k, oauth[k].trim()]).filter(([, v]) => v)),
+    ...(oauth.clientAuth ? { clientAuth: oauth.clientAuth } : {}),
+    ...(secret.value || secret.ref || secret.lost ? { secret: true } : {}),
+  };
+}
+
+function readOAuth(v: unknown): OAuthSettings {
+  const o = asObject(v);
+  return {
+    ...defaultOAuth,
+    ...Object.fromEntries(oauthTextFields.map((k) => [k, str(o[k]) ?? ''])),
+    grant: o.grant === 'clientCredentials' ? 'clientCredentials' : 'authorizationCode',
+    clientAuth: o.clientAuth === 'basic' || o.clientAuth === 'post' ? o.clientAuth : '',
+  };
+}
+
 function saveSettings(s: ConnectionSettings, envSecrets: boolean): SavedSettings | undefined {
   const out: SavedSettings = {};
   if (s.authType !== 'none') {
@@ -60,6 +86,7 @@ function saveSettings(s: ConnectionSettings, envSecrets: boolean): SavedSettings
       type: s.authType,
       ...(s.authType === 'basic' ? { username: s.username } : {}),
       ...(s.authType === 'apiKey' ? { header: s.apiKeyHeader } : {}),
+      ...(s.authType === 'oauth2' ? { oauth: saveOAuth(s) } : {}),
       ...(envSecrets && s.secret.source === 'env' && s.secret.value.trim() ? { envVar: s.secret.value.trim() } : {}),
     };
   }
@@ -131,14 +158,17 @@ function readSettings(v: unknown, envSecrets: boolean): ConnectionSettings {
   const o = asObject(v);
   const auth = asObject(o.auth);
   const type = str(auth.type);
-  const authType: AuthType = type === 'bearer' || type === 'basic' || type === 'apiKey' ? type : 'none';
+  const authType: AuthType = type === 'bearer' || type === 'basic' || type === 'apiKey' || type === 'oauth2' ? type : 'none';
+  // An OAuth client without a secret has none to enter again.
+  const noSecret = authType === 'none' || (authType === 'oauth2' && asObject(auth.oauth).secret !== true);
   const envVar = envSecrets ? str(auth.envVar) : undefined;
   return {
     ...defaultSettings,
     authType,
     username: str(auth.username) ?? '',
     apiKeyHeader: str(auth.header) ?? defaultSettings.apiKeyHeader,
-    secret: authType === 'none' ? emptySecret : envVar ? { source: 'env', value: envVar } : { source: 'value', value: '', lost: true },
+    oauth: readOAuth(auth.oauth),
+    secret: noSecret ? emptySecret : envVar ? { source: 'env', value: envVar } : { source: 'value', value: '', lost: true },
     headers: asObjects(o.headers)
       .filter((h) => str(h.name))
       .map((h) => (h.secret === true ? { name: str(h.name)!, value: '', secret: true, lost: true } : { name: str(h.name)!, value: str(h.value) ?? '', secret: false })),

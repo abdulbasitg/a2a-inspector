@@ -135,13 +135,50 @@ export interface HeaderView {
 export type AuthInput =
   | { bearer: SecretInput }
   | { basic: { username: string; password: SecretInput } }
-  | { apiKey: { header: string; key: SecretInput } };
+  | { apiKey: { header: string; key: SecretInput } }
+  | { oauth2: { token: string } };
 
 export interface AuthView {
-  type: 'bearer' | 'basic' | 'apiKey';
+  type: 'bearer' | 'basic' | 'apiKey' | 'oauth2';
   username?: string;
   header?: string;
   secret: SecretView;
+}
+
+export type OAuthGrant = 'clientCredentials' | 'authorizationCode';
+
+export interface OAuthTokenRequest {
+  grant: OAuthGrant;
+  authorizationUrl?: string;
+  tokenUrl: string;
+  clientId: string;
+  clientSecret?: SecretInput;
+  clientAuth?: 'basic' | 'post';
+  scopes: string[];
+  audience?: string;
+  resource?: string;
+}
+
+/** An OAuth token of the backend, or the sign-in that gets one. */
+export interface OAuthTokenView {
+  ref: string;
+  status: 'pending' | 'ready' | 'failed';
+  error?: string;
+  /** Where the user signs in, while pending. */
+  authorizationUrl?: string;
+  clientSecret?: SecretView;
+  masked?: string;
+  expiresAt?: string;
+  scope?: string;
+  /** Whether the backend can renew the token without the user. */
+  renewable: boolean;
+}
+
+export interface OAuthMetadata {
+  metadataUrl: string;
+  authorizationUrl?: string;
+  tokenUrl: string;
+  scopes: string[];
 }
 
 export interface Preferences {
